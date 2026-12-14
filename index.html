@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>昆虫標本ラベル</title>
+<meta name="description" content="昆虫標本ラベル（32×14mm）を作ってA4のPDFにするツール">
+<meta name="theme-color" content="#1f6b5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="標本ラベル">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&display=swap">
+<style>
+/* Layout: left = 入力パネル (form, preview, history) / right = A4 シート. Stacks to one column on phones. */
+:root {
+  --bg: #eef0ec;
+  --surface: #ffffff;
+  --surface-2: #f6f7f4;
+  --ink: #1b221f;
+  --ink-2: #5a6560;
+  --line: #d5dad5;
+  --accent: #1f6b5c;
+  --accent-ink: #ffffff;
+  --accent-soft: #dcebe6;
+  --select: #e0a526;
+  --select-soft: rgba(224,165,38,.18);
+  --danger: #b3402f;
+  --desk: #d9ddd7;
+  --font-ui: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  --radius: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141917; --surface: #1d2421; --surface-2: #232b28; --ink: #e6ebe8; --ink-2: #9aa7a1;
+    --line: #34403b; --accent: #5fb7a2; --accent-ink: #0d1412; --accent-soft: #23423a;
+    --select: #f0b93c; --select-soft: rgba(240,185,60,.22); --danger: #e0715f; --desk: #0f1312;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141917; --surface: #1d2421; --surface-2: #232b28; --ink: #e6ebe8; --ink-2: #9aa7a1;
+  --line: #34403b; --accent: #5fb7a2; --accent-ink: #0d1412; --accent-soft: #23423a;
+  --select: #f0b93c; --select-soft: rgba(240,185,60,.22); --danger: #e0715f; --desk: #0f1312;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  -webkit-tap-highlight-color: transparent;
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+}
+body > .top { margin-top: 12px; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.brand { display: flex; align-items: baseline; gap: 10px; margin-right: auto; }
+.brand h1 { font-size: 18px; font-weight: 700; margin: 0; letter-spacing: .04em; }
+.brand .spec { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.status { font-size: 12px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
+.status[data-s="saved"]::before { background: var(--accent); }
+.status[data-s="saving"]::before { background: var(--select); }
+.status[data-s="error"]::before { background: var(--danger); }
+
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 6px 12px; line-height: 1.4; }
+.btn:hover { border-color: var(--ink-2); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 500; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { background: transparent; }
+.btn.danger { color: var(--danger); }
+.btn.small { padding: 3px 9px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: default; }
+
+.leftcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.pagerow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pagerow .pdfbtn { margin-left: auto; white-space: nowrap; }
+.tab { border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 4px 10px; font-size: 13px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab:hover { background: var(--surface-2); }
+.tab[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 500; }
+.tab .cnt { color: var(--ink-2); font-size: 11px; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.page-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.page-actions input { border: 1px solid var(--line); background: var(--surface-2); border-radius: 4px; padding: 3px 8px; width: 12em; }
+.confirm { font-size: 12px; color: var(--danger); }
+
+.work { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 900px) { .work { grid-template-columns: minmax(0, 1fr); } }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.panel h2 { font-size: 12px; font-weight: 500; letter-spacing: .08em; color: var(--ink-2); margin: 0 0 6px; }
+.fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 10px; align-items: start; }
+.fields label { font-size: 13px; white-space: nowrap; padding-top: 7px; }
+.fcell { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.chips:empty { display: none; }
+.chip { display: inline-flex; align-items: stretch; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; max-width: 100%; min-width: 0; overflow: hidden; }
+.chip:hover { border-color: var(--accent); }
+.chip button { border: 0; background: transparent; font-size: 12px; line-height: 1.6; }
+.chip { align-items: center; }
+.chip .v { padding: 1px 2px 1px 9px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: stretch; }
+.chip .v:hover { background: var(--accent-soft); }
+.chip .x { flex: none; width: 13px; height: 13px; margin: 0 5px 0 2px; padding: 0; border-radius: 50%; background: var(--ink-2); color: var(--surface); opacity: .55; font-size: 10px; line-height: 13px; text-align: center; display: grid; place-items: center; }
+.chip .x:hover { opacity: 1; background: var(--danger); }
+.fields .row { display: flex; gap: 6px; min-width: 0; }
+.fields .row .btn { white-space: nowrap; flex: none; }
+.fields input { width: 100%; min-width: 0; border: 1px solid var(--line); background: var(--surface-2); border-radius: 4px; padding: 6px 8px; }
+.fields input:focus { border-color: var(--accent); background: var(--surface); }
+.apply { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.apply .count { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.apply .count input { width: 4.2em; border: 1px solid var(--line); background: var(--surface-2); border-radius: 4px; padding: 5px 6px; text-align: right; font-variant-numeric: tabular-nums; }
+.hint { font-size: 12px; color: var(--ink-2); margin: 0; }
+.target { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.target b { color: var(--ink); font-weight: 500; }
+
+.zoomprev { background: var(--desk); border-radius: 4px; padding: 10px; display: flex; justify-content: center; }
+.zoomprev canvas { display: block; max-width: 100%; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+
+.hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; background: var(--surface-2); }
+.hist .txt { min-width: 0; font-size: 12px; line-height: 1.45; }
+.hist .txt div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist .txt .n { font-weight: 500; font-size: 13px; }
+.hist .txt .sub { color: var(--ink-2); }
+.hist .acts { display: flex; flex-direction: column; gap: 4px; }
+.empty { font-size: 12px; color: var(--ink-2); border: 1px dashed var(--line); border-radius: 4px; padding: 10px; text-align: center; }
+
+.sheetcol { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
+.toolbar .sel { font-size: 13px; font-variant-numeric: tabular-nums; margin-right: auto; }
+.toolbar .zoom { display: inline-flex; gap: 2px; }
+.toolbar .zoom .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.desk { background: var(--desk); border-radius: var(--radius); overflow: auto; max-height: calc(100vh - 150px); min-height: 320px; padding: 16px; }
+.sheet { position: relative; margin: 0 auto; box-shadow: 0 2px 10px rgba(0,0,0,.18); background: #fff; }
+.sheet canvas { display: block; }
+.hits { position: absolute; inset: 0; }
+.hit { position: absolute; border: 0; padding: 0; background: transparent; border-radius: 1px; }
+.hit:hover { background: rgba(31,107,92,.08); outline: 1px solid rgba(31,107,92,.5); }
+.hit[aria-pressed="true"] { background: var(--select-soft); outline: 2px solid var(--select); }
+.hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.printnote { font-size: 12px; color: var(--ink-2); margin: 0; }
+
+.loading[hidden] { display: none; }
+.loading { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 20; font-size: 14px; color: var(--ink-2); }
+.toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 13px; z-index: 30; max-width: calc(100% - 32px); }
+@media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
+
+.toolbar .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.backuprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; }
+.backuprow .lbl { font-size: 12px; color: var(--ink-2); margin-right: 4px; }
+.backuprow input[type=file] { display: none; }
+.pdfready { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 25;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.18);
+  padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: max-content; max-width: calc(100% - 32px); }
+.pdfready .msg { font-size: 13px; margin-right: 4px; }
+.installhint { display: flex; gap: 10px; align-items: flex-start; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 12px; font-size: 13px; }
+.installhint p { margin: 0; flex: 1; min-width: 0; }
+@media (hover: none) { .hit:hover { background: transparent; outline: none; } .hit[aria-pressed="true"] { background: var(--select-soft); outline: 2px solid var(--select); } }
+</style>
+</head>
+<body>
+
+<div class="loading" id="loading">保存データを読み込んでいます…</div>
+
+<header class="top">
+  <div class="brand">
+    <h1>昆虫標本ラベル</h1>
+    <span class="spec">32×14mm ・ A4に108枚（6列×18段）</span>
+  </div>
+  <span class="status" id="status" data-s="idle">準備中</span>
+</header>
+
+<div class="installhint" id="installHint" hidden>
+  <p>iPadでは、Safariの共有ボタン（□↑）から<b>「ホーム画面に追加」</b>しておくと、アプリのように開けて、保存したラベルも消えにくくなります。</p>
+  <button class="btn small" id="installHintClose" type="button">閉じる</button>
+</div>
+
+<div class="work">
+  <div class="leftcol">
+  <section class="panel" aria-label="入力">
+    <form id="form" autocomplete="off">
+      <h2>ラベルの内容</h2>
+      <div class="fields">
+        <label for="f-n">和　名</label>
+        <div class="fcell"><div class="row"><input id="f-n" placeholder="例: ミヤマクワガタ"></div><div class="chips" id="h-n" role="group" aria-label="和名の最近の入力"></div></div>
+        <label for="f-d">採集日</label>
+        <div class="fcell"><div class="row"><input id="f-d" placeholder="例: 2021年7月11日"><button class="btn small" type="button" id="today">今日</button></div><div class="chips" id="h-d" role="group" aria-label="採集日の最近の入力"></div></div>
+        <label for="f-p">採集地</label>
+        <div class="fcell"><div class="row"><input id="f-p" placeholder="例: 愛知県西尾市"></div><div class="chips" id="h-p" role="group" aria-label="採集地の最近の入力"></div></div>
+        <label for="f-c">採集者</label>
+        <div class="fcell"><div class="row"><input id="f-c" placeholder="例: 山田 太郎"></div><div class="chips" id="h-c" role="group" aria-label="採集者の最近の入力"></div></div>
+      </div>
+    </form>
+    <div class="apply">
+      <button class="btn primary" id="applyBtn" type="button">ラベルへ書き込む</button>
+      <span class="count"><label for="count">書き込む枚数</label><input id="count" type="number" min="1" max="108" value="1"></span>
+      <button class="btn ghost small" id="clearForm" type="button" title="入力欄を空にする">クリア</button>
+    </div>
+    <p class="target" id="targetInfo"></p>
+    <div>
+      <h2>仕上がりプレビュー（入力中の内容）</h2>
+      <div class="zoomprev"><canvas id="zoomCanvas" width="10" height="10" aria-label="ラベルの拡大プレビュー"></canvas></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="ページ">
+    <div>
+      <h2>ページ</h2>
+      <div class="tabs" id="tabs"></div>
+    </div>
+    <div class="pagerow">
+      <button class="btn small" id="newPage" type="button" title="新規ページを追加">＋ 新規</button>
+      <div class="page-actions" id="pageActions"></div>
+      <button class="btn small primary pdfbtn" id="pdfBtn" type="button" title="このページをA4のPDFにする">A4 PDF</button>
+    </div>
+    <div class="backuprow">
+      <span class="lbl">バックアップ</span>
+      <button class="btn small" id="exportBtn" type="button" title="全ページと履歴をファイルに書き出す">書き出す</button>
+      <label class="btn small" for="importFile" title="書き出したファイルから読み込む">読み込む</label>
+      <input type="file" id="importFile" accept=".json,application/json">
+    </div>
+  </section>
+  </div>
+
+  <section class="sheetcol" aria-label="A4シート">
+    <div class="toolbar">
+      <span class="sel" id="selInfo"></span>
+      <button class="btn small" id="undoBtn" type="button" disabled>元に戻す</button>
+      <button class="btn small" id="multiBtn" type="button" aria-pressed="false" title="オンのあいだはタップしたラベルを次々に選べます">まとめて選択</button>
+      <button class="btn small" id="selAll" type="button">全て選択</button>
+      <button class="btn small" id="selNone" type="button">選択解除</button>
+      <button class="btn small danger" id="clearSel" type="button">選択ラベルを消去</button>
+      <span class="zoom" role="group" aria-label="表示倍率">
+        <button class="btn small" type="button" data-zoom="fit">全体</button>
+        <button class="btn small" type="button" data-zoom="1">100%</button>
+        <button class="btn small" type="button" data-zoom="2">200%</button>
+      </span>
+    </div>
+    <div class="desk" id="desk">
+      <div class="sheet" id="sheet">
+        <canvas id="sheetCanvas" width="10" height="10" aria-label="A4ラベルシート"></canvas>
+        <div class="hits" id="hits"></div>
+      </div>
+    </div>
+    <p class="printnote">ラベルをタップで選択。「まとめて選択」をオンにすると複数のラベルを選べます。キーボードでは Shift+クリックで範囲、Ctrl（⌘）+クリックで追加選択。</p>
+  </section>
+</div>
+
+<div class="pdfready" id="pdfReady" hidden role="dialog" aria-label="PDFの準備ができました">
+  <span class="msg" id="pdfReadyMsg">PDFができました</span>
+  <button class="btn small primary" id="pdfShare" type="button">保存・共有</button>
+  <button class="btn small" id="pdfOpen" type="button">開く</button>
+  <button class="btn small ghost" id="pdfClose" type="button">閉じる</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+(() => {
+"use strict";
+// ---------- Geometry (mm), measured from the original template ----------
+const PT = 25.4 / 72;
+const COLS = 6, ROWS = 18, N = COLS * ROWS;
+const CELL_W = 32, CELL_H = 14;
+const PITCH_X = 94.712 * PT, PITCH_Y = 45.003 * PT;
+const X0 = (210 - ((COLS - 1) * PITCH_X + CELL_W)) / 2;
+const Y0 = (297 - ((ROWS - 1) * PITCH_Y + CELL_H)) / 2;
+const RING = 0.25 * PT;            // light grey cutting frame
+const INSET = 1, BOX_W = 30, BOX_H = 12;
+const BORDER = 0.5 * PT;           // black frame
+const RULE = 0.208 * PT;           // inner rules
+const LABEL_X = 2.36 * PT, VALUE_X = 20.56 * PT;
+const FS = 5 * PT;                 // 5pt text
+const FONT = '"Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif';
+const KEYS = ["n", "d", "p", "c"];
+const CAPTIONS = ["和　名:", "採集日:", "採集地:", "採集者:"];
+const CSS_PX_PER_MM = 96 / 25.4;
+
+const blank = () => ({ n: "", d: "", p: "", c: "" });
+const isEmpty = l => !l || KEYS.every(k => !String(l[k] || "").trim());
+const sameEntry = (a, b) => KEYS.every(k => (a[k] || "") === (b[k] || ""));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const $ = id => document.getElementById(id);
+
+function cellOrigin(i) { return [X0 + (i % COLS) * PITCH_X, Y0 + Math.floor(i / COLS) * PITCH_Y]; }
+
+// ---------- Drawing ----------
+function drawLabel(ctx, ox, oy, lab, s, ring) {
+  if (ring) {
+    ctx.fillStyle = "#e6e6e6";
+    ctx.fillRect(ox * s, oy * s, CELL_W * s, RING * s);
+    ctx.fillRect(ox * s, (oy + CELL_H - RING) * s, CELL_W * s, RING * s);
+    ctx.fillRect(ox * s, oy * s, RING * s, CELL_H * s);
+    ctx.fillRect((ox + CELL_W - RING) * s, oy * s, RING * s, CELL_H * s);
+  }
+  const bx = ox + INSET, by = oy + INSET;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(bx * s, by * s, BOX_W * s, BORDER * s);
+  ctx.fillRect(bx * s, (by + BOX_H - BORDER) * s, BOX_W * s, BORDER * s);
+  ctx.fillRect(bx * s, by * s, BORDER * s, BOX_H * s);
+  ctx.fillRect((bx + BOX_W - BORDER) * s, by * s, BORDER * s, BOX_H * s);
+  const top = by + BORDER, ih = BOX_H - 2 * BORDER, rh = ih / 4;
+  for (let k = 1; k < 4; k++) ctx.fillRect((bx + BORDER) * s, (top + rh * k - RULE / 2) * s, (BOX_W - 2 * BORDER) * s, RULE * s);
+  ctx.textBaseline = "middle";
+  const avail = BOX_W - BORDER - 0.5 - VALUE_X;
+  for (let k = 0; k < 4; k++) {
+    const cy = (top + rh * (k + 0.5) + 0.06) * s;
+    ctx.font = `300 ${FS * s}px ${FONT}`;
+    ctx.fillText(CAPTIONS[k], (bx + LABEL_X) * s, cy);
+    const v = String((lab && lab[KEYS[k]]) || "");
+    if (!v) continue;
+    ctx.font = `400 ${FS * s}px ${FONT}`;
+    const w = ctx.measureText(v).width, max = avail * s;
+    const x = (bx + VALUE_X) * s;
+    if (w > max) { ctx.save(); ctx.translate(x, 0); ctx.scale(max / w, 1); ctx.fillText(v, 0, cy); ctx.restore(); }
+    else ctx.fillText(v, x, cy);
+  }
+}
+function drawSheet(ctx, labels, s, offY, ring) {
+  ctx.save();
+  ctx.translate(0, -offY * s);
+  for (let i = 0; i < N; i++) { const [x, y] = cellOrigin(i); drawLabel(ctx, x, y, labels[i], s, ring); }
+  ctx.restore();
+}
+async function ensureFonts(extra) {
+  if (!document.fonts || !document.fonts.load) return;
+  const txt = CAPTIONS.join("") + (extra || "");
+  try {
+    await Promise.all([
+      document.fonts.load(`300 20px "Noto Sans JP"`, CAPTIONS.join("")),
+      document.fonts.load(`400 20px "Noto Sans JP"`, txt || "あ"),
+    ]);
+  } catch (e) {}
+}
+const allText = labels => labels.map(l => l ? KEYS.map(k => l[k] || "").join("") : "").join("");
+
+// ---------- State ----------
+const state = { pages: [], cur: null, history: { n: [], d: [], p: [], c: [] }, sel: new Set(), anchor: null, zoom: "fit", undo: null, multi: false };
+const curPage = () => state.pages.find(p => p.id === state.cur);
+function newPageObj(name) { return { id: uid(), name, labels: Array.from({ length: N }, blank), updated: Date.now() }; }
+function normalizePage(p) {
+  const labels = Array.from({ length: N }, (_, i) => {
+    const l = (p.labels || [])[i] || {}; return { n: String(l.n || ""), d: String(l.d || ""), p: String(l.p || ""), c: String(l.c || "") };
+  });
+  return { id: String(p.id), name: String(p.name || "ページ"), labels, updated: Number(p.updated) || 0, created: Number(p.created) || Number(p.updated) || 0 };
+}
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+// ---------- Storage (this device's browser) ----------
+const LS_KEY = "insect-labels-v1";
+const store = {
+  mode: "local",
+  async init() {
+    // Ask the browser to keep this site's data (helps on iPad Safari).
+    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+  },
+  async loadAll() {
+    let raw = null; try { raw = JSON.parse(lsGet(LS_KEY) || "null"); } catch (e) {}
+    return { pages: (raw && raw.pages || []).map(normalizePage), history: raw && raw.history || null };
+  },
+  saveLocal() {
+    try { localStorage.setItem(LS_KEY, JSON.stringify({ pages: state.pages, history: state.history })); }
+    catch (e) { const err = new Error("save failed"); err.code = (e && e.name === "QuotaExceededError") ? "quota_exceeded" : "unavailable"; throw err; }
+  },
+  async savePage() { this.saveLocal(); },
+  async deletePage() { this.saveLocal(); },
+  async saveHistory() { this.saveLocal(); },
+};
+
+// ---------- Save scheduling ----------
+const dirty = new Set(); let saveTimer = null; let pending = 0;
+function setStatus(s, text) { const el = $("status"); el.dataset.s = s; el.textContent = text; }
+function storeLabel() { return "この端末に保存済み"; }
+function markDirty(id) {
+  const p = state.pages.find(x => x.id === id); if (p) p.updated = Date.now();
+  dirty.add(id); setStatus("saving", "保存待ち…");
+  clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700);
+}
+async function flush() {
+  clearTimeout(saveTimer);
+  const ids = [...dirty]; dirty.clear();
+  if (!ids.length) return;
+  pending++; setStatus("saving", "保存中…");
+  try {
+    for (const id of ids) { const p = state.pages.find(x => x.id === id); if (p) await store.savePage(p); }
+    pending--; if (!pending && !dirty.size) setStatus("saved", storeLabel());
+  } catch (e) {
+    pending--; ids.forEach(id => dirty.add(id));
+    setStatus("error", e && e.code === "quota_exceeded" ? "保存容量の上限です" : "保存できませんでした（再試行します）");
+    clearTimeout(saveTimer); saveTimer = setTimeout(flush, 4000);
+  }
+}
+async function saveHistory() {
+  try { await store.saveHistory(); } catch (e) { setStatus("error", "履歴を保存できませんでした"); }
+}
+
+// ---------- Toast ----------
+let toastTimer = null;
+function toast(msg) {
+  let el = document.querySelector(".toast");
+  if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.textContent = msg; el.style.opacity = "1";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 250); }, 2600);
+}
+
+// ---------- Form ----------
+const inputs = { n: $("f-n"), d: $("f-d"), p: $("f-p"), c: $("f-c") };
+const readForm = () => ({ n: inputs.n.value.trim(), d: inputs.d.value.trim(), p: inputs.p.value.trim(), c: inputs.c.value.trim() });
+function writeForm(l) { KEYS.forEach(k => inputs[k].value = (l && l[k]) || ""); renderZoom(); }
+KEYS.forEach(k => inputs[k].addEventListener("input", renderZoom));
+$("form").addEventListener("submit", e => { e.preventDefault(); applyEntry(readForm()); });
+KEYS.forEach(k => inputs[k].addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.isComposing && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyEntry(readForm()); }
+}));
+$("today").addEventListener("click", () => { const d = new Date(); inputs.d.value = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; renderZoom(); });
+$("clearForm").addEventListener("click", () => writeForm(blank()));
+$("applyBtn").addEventListener("click", () => applyEntry(readForm()));
+$("count").addEventListener("input", renderTarget);
+
+// ---------- Targets & apply ----------
+function targets() {
+  const p = curPage(); if (!p) return [];
+  if (state.sel.size > 1) return [...state.sel].sort((a, b) => a - b);
+  let start = state.sel.size === 1 ? [...state.sel][0] : p.labels.findIndex(isEmpty);
+  if (start < 0) return [];
+  const cnt = Math.max(1, Math.min(N, parseInt($("count").value, 10) || 1));
+  const out = []; for (let i = start; i < Math.min(N, start + cnt); i++) out.push(i);
+  return out;
+}
+function renderTarget() {
+  const t = targets(), el = $("targetInfo");
+  el.textContent = "";
+  if (!t.length) { el.textContent = "空きラベルがありません。ラベルを選択してください。"; return; }
+  const b = document.createElement("b");
+  b.textContent = t.length === 1 ? `No.${t[0] + 1}` : (isRun(t) ? `No.${t[0] + 1}〜${t[t.length - 1] + 1}` : `選択した${t.length}枚`);
+  el.append("書き込み先: ", b, t.length > 1 ? `（${t.length}枚）` : "", state.sel.size ? "" : " ・ 未選択のため次の空きラベル");
+}
+const isRun = t => t.every((v, i) => i === 0 || v === t[i - 1] + 1);
+function snapshotUndo(p) { state.undo = { id: p.id, labels: p.labels.map(l => ({ ...l })) }; $("undoBtn").disabled = false; }
+function applyEntry(entry) {
+  const p = curPage(); if (!p) return;
+  if (isEmpty(entry)) { toast("4項目のいずれかを入力してください"); return; }
+  const t = targets(); if (!t.length) { toast("書き込み先のラベルがありません"); return; }
+  snapshotUndo(p);
+  t.forEach(i => p.labels[i] = { ...entry });
+  pushHistory(entry);
+  markDirty(p.id);
+  // advance to the next label after a sequential fill
+  if (state.sel.size <= 1) {
+    const next = t[t.length - 1] + 1;
+    state.sel = new Set(next < N ? [next] : []); state.anchor = next < N ? next : null;
+  }
+  renderAll();
+  toast(`${t.length}枚に書き込みました`);
+}
+function pushHistory(entry) {
+  KEYS.forEach(k => {
+    const v = String(entry[k] || "").trim(); if (!v) return;
+    state.history[k] = [v, ...state.history[k].filter(x => x !== v)].slice(0, 5);
+  });
+  saveHistory();
+}
+// Accepts the per-field shape {n:[],d:[],p:[],c:[]} or the older list of 4-field entries.
+function normalizeHistory(h) {
+  const out = { n: [], d: [], p: [], c: [] };
+  if (Array.isArray(h)) {
+    h.forEach(e => KEYS.forEach(k => { const v = String((e && e[k]) || "").trim(); if (v && !out[k].includes(v) && out[k].length < 5) out[k].push(v); }));
+  } else if (h && typeof h === "object") {
+    KEYS.forEach(k => { out[k] = (Array.isArray(h[k]) ? h[k] : []).map(v => String(v)).filter(Boolean).slice(0, 5); });
+  }
+  return out;
+}
+
+// ---------- History ----------
+function renderHistory() {
+  KEYS.forEach(k => {
+    const box = $("h-" + k); box.textContent = "";
+    state.history[k].forEach(v => {
+      const chip = document.createElement("span"); chip.className = "chip";
+      const b = document.createElement("button"); b.type = "button"; b.className = "v"; b.textContent = v; b.title = v + " を入力";
+      b.addEventListener("click", () => { inputs[k].value = v; renderZoom(); });
+      const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "×";
+      x.title = "履歴から削除"; x.setAttribute("aria-label", v + " を履歴から削除");
+      x.addEventListener("click", () => { state.history[k] = state.history[k].filter(s => s !== v); saveHistory(); renderHistory(); });
+      chip.append(b, x); box.appendChild(chip);
+    });
+  });
+}
+
+// ---------- Pages ----------
+let pageUi = null; // "rename" | "delete"
+function renderTabs() {
+  const tabs = $("tabs"); tabs.textContent = "";
+  state.pages.forEach(p => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "tab";
+    b.setAttribute("aria-current", p.id === state.cur ? "true" : "false");
+    b.append(p.name);
+    const c = document.createElement("span"); c.className = "cnt"; c.textContent = `${p.labels.filter(l => !isEmpty(l)).length}/${N}`;
+    b.appendChild(c);
+    b.addEventListener("click", () => selectPage(p.id));
+    tabs.appendChild(b);
+  });
+  const a = $("pageActions"); a.textContent = "";
+  const p = curPage(); if (!p) return;
+  if (pageUi === "rename") {
+    const inp = document.createElement("input"); inp.id = "renameInput"; inp.value = p.name; inp.setAttribute("aria-label", "ページ名");
+    const ok = mkBtn("決定", "btn small primary", () => { const v = inp.value.trim(); if (v) { p.name = v; markDirty(p.id); } pageUi = null; renderTabs(); });
+    const no = mkBtn("取消", "btn small", () => { pageUi = null; renderTabs(); });
+    inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) ok.click(); if (e.key === "Escape") no.click(); });
+    a.append(inp, ok, no); setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  } else if (pageUi === "delete") {
+    const m = document.createElement("span"); m.className = "confirm"; m.textContent = `「${p.name}」を削除しますか？`;
+    a.append(m, mkBtn("削除する", "btn small danger", deletePage), mkBtn("やめる", "btn small", () => { pageUi = null; renderTabs(); }));
+  } else {
+    a.append(
+      mkBtn("名前変更", "btn small", () => { pageUi = "rename"; renderTabs(); }),
+      mkBtn("複製", "btn small", duplicatePage),
+      mkBtn("削除", "btn small danger", () => { pageUi = "delete"; renderTabs(); }),
+    );
+  }
+}
+function mkBtn(t, cls, fn) { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = t; b.addEventListener("click", fn); return b; }
+function nextName() { let i = state.pages.length + 1; const names = new Set(state.pages.map(p => p.name)); while (names.has("ページ" + i)) i++; return "ページ" + i; }
+function selectPage(id) { state.cur = id; lsSet(LS_KEY + ":cur", id); state.sel = new Set(); state.anchor = null; pageUi = null; state.undo = null; $("undoBtn").disabled = true; renderAll(); }
+function addPage() { const p = newPageObj(nextName()); p.created = Date.now(); state.pages.push(p); markDirty(p.id); selectPage(p.id); }
+function duplicatePage() {
+  const s = curPage(); const p = newPageObj(s.name + " のコピー"); p.labels = s.labels.map(l => ({ ...l })); p.created = Date.now();
+  state.pages.splice(state.pages.indexOf(s) + 1, 0, p); markDirty(p.id); selectPage(p.id); toast("ページを複製しました");
+}
+async function deletePage() {
+  const p = curPage(); const idx = state.pages.indexOf(p);
+  state.pages.splice(idx, 1); dirty.delete(p.id);
+  if (!state.pages.length) { const np = newPageObj("ページ1"); np.created = Date.now(); state.pages.push(np); markDirty(np.id); }
+  selectPage(state.pages[Math.max(0, idx - 1)].id);
+  try { await store.deletePage(p.id); setStatus("saved", storeLabel()); } catch (e) { setStatus("error", "削除を保存できませんでした"); }
+  toast(`「${p.name}」を削除しました`);
+}
+$("newPage").addEventListener("click", addPage);
+
+// ---------- Sheet rendering & selection ----------
+let drawToken = 0;
+function sheetScale() {
+  const desk = $("desk");
+  if (state.zoom === "fit") {
+    const w = desk.clientWidth - 32; return Math.max(0.3, w / (210 * CSS_PX_PER_MM));
+  }
+  return Number(state.zoom);
+}
+async function renderSheet() {
+  const p = curPage(); if (!p) return;
+  const my = ++drawToken;
+  await ensureFonts(allText(p.labels));
+  if (my !== drawToken) return;
+  const z = sheetScale();
+  const cssPerMm = CSS_PX_PER_MM * z;
+  const cw = 210 * cssPerMm, ch = 297 * cssPerMm;
+  let dpr = window.devicePixelRatio || 1;
+  const maxPx = 16e6; if (cw * ch * dpr * dpr > maxPx) dpr = Math.sqrt(maxPx / (cw * ch));
+  const cv = $("sheetCanvas"), sheet = $("sheet");
+  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  cv.style.width = cw + "px"; cv.style.height = ch + "px";
+  sheet.style.width = cw + "px"; sheet.style.height = ch + "px";
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  drawSheet(ctx, p.labels, cssPerMm * dpr, 0, true);
+  layoutHits(cssPerMm);
+}
+let hitEls = [];
+function buildHits() {
+  const box = $("hits"); box.textContent = ""; hitEls = [];
+  for (let i = 0; i < N; i++) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "hit"; b.dataset.i = i;
+    b.addEventListener("click", e => onHit(i, e));
+    b.addEventListener("keydown", e => onHitKey(i, e));
+    box.appendChild(b); hitEls.push(b);
+  }
+}
+function layoutHits(cssPerMm) {
+  const p = curPage();
+  hitEls.forEach((b, i) => {
+    const [x, y] = cellOrigin(i);
+    b.style.left = x * cssPerMm + "px"; b.style.top = y * cssPerMm + "px";
+    b.style.width = CELL_W * cssPerMm + "px"; b.style.height = CELL_H * cssPerMm + "px";
+    const l = p.labels[i];
+    b.setAttribute("aria-label", `No.${i + 1} ${isEmpty(l) ? "空き" : [l.n, l.d, l.p, l.c].filter(Boolean).join(" / ")}`);
+  });
+  renderSel();
+}
+function renderSel() {
+  hitEls.forEach((b, i) => b.setAttribute("aria-pressed", state.sel.has(i) ? "true" : "false"));
+  const p = curPage(), n = state.sel.size;
+  const used = p ? p.labels.filter(l => !isEmpty(l)).length : 0;
+  $("selInfo").textContent = n ? `${n}枚選択中 ・ 使用 ${used}/${N}` : `使用 ${used}/${N}`;
+  $("clearSel").disabled = !n;
+  renderTarget();
+}
+function onHit(i, e) {
+  const p = curPage();
+  if (state.multi && !e.shiftKey) {
+    state.sel.has(i) ? state.sel.delete(i) : state.sel.add(i); state.anchor = i;
+  } else if (e.shiftKey && state.anchor != null) {
+    const [a, b] = [Math.min(state.anchor, i), Math.max(state.anchor, i)];
+    state.sel = new Set(); for (let k = a; k <= b; k++) state.sel.add(k);
+  } else if (e.ctrlKey || e.metaKey) {
+    state.sel.has(i) ? state.sel.delete(i) : state.sel.add(i); state.anchor = i;
+  } else {
+    state.sel = new Set([i]); state.anchor = i;
+    if (!isEmpty(p.labels[i])) writeForm(p.labels[i]);
+  }
+  renderSel();
+}
+function onHitKey(i, e) {
+  const mv = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLS, ArrowUp: -COLS }[e.key];
+  if (mv == null) return;
+  e.preventDefault();
+  const j = i + mv; if (j < 0 || j >= N) return;
+  hitEls[j].focus(); onHit(j, { shiftKey: e.shiftKey, ctrlKey: false, metaKey: false });
+}
+$("selAll").addEventListener("click", () => { state.sel = new Set(Array.from({ length: N }, (_, i) => i)); state.anchor = 0; renderSel(); });
+$("selNone").addEventListener("click", () => { state.sel = new Set(); state.anchor = null; renderSel(); });
+$("multiBtn").addEventListener("click", () => {
+  state.multi = !state.multi; $("multiBtn").setAttribute("aria-pressed", state.multi ? "true" : "false");
+  toast(state.multi ? "タップしたラベルを次々に選べます" : "まとめて選択をオフにしました");
+});
+$("clearSel").addEventListener("click", () => {
+  const p = curPage(); if (!state.sel.size) return;
+  snapshotUndo(p); state.sel.forEach(i => p.labels[i] = blank()); markDirty(p.id); renderAll(); toast(`${state.sel.size}枚を消去しました`);
+});
+$("undoBtn").addEventListener("click", () => {
+  const u = state.undo; if (!u) return; const p = state.pages.find(x => x.id === u.id); if (!p) return;
+  p.labels = u.labels; state.undo = null; $("undoBtn").disabled = true; markDirty(p.id); renderAll(); toast("元に戻しました");
+});
+document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => {
+  state.zoom = b.dataset.zoom; lsSet(LS_KEY + ":zoom", state.zoom); renderZoomButtons(); renderSheet();
+}));
+function renderZoomButtons() { document.querySelectorAll("[data-zoom]").forEach(b => b.setAttribute("aria-pressed", b.dataset.zoom === state.zoom ? "true" : "false")); }
+let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (state.zoom === "fit") renderSheet(); renderZoom(); }, 120); });
+
+// ---------- Zoomed single-label preview ----------
+let zoomToken = 0;
+async function renderZoom() {
+  const my = ++zoomToken; const f = readForm();
+  await ensureFonts(KEYS.map(k => f[k]).join(""));
+  if (my !== zoomToken) return;
+  const cv = $("zoomCanvas"); const wrap = cv.parentElement;
+  const avail = Math.max(200, Math.min(400, wrap.clientWidth - 20));
+  const cssPerMm = avail / CELL_W; const dpr = window.devicePixelRatio || 1;
+  cv.style.width = CELL_W * cssPerMm + "px"; cv.style.height = CELL_H * cssPerMm + "px";
+  cv.width = Math.round(CELL_W * cssPerMm * dpr); cv.height = Math.round(CELL_H * cssPerMm * dpr);
+  const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  drawLabel(ctx, 0, 0, f, cssPerMm * dpr, true);
+}
+
+// ---------- PDF ----------
+async function makePdf() {
+  const p = curPage(); if (!p) return;
+  const btn = $("pdfBtn"); btn.disabled = true; const old = btn.textContent; btn.textContent = "PDFを作成中…";
+  try {
+    await flush();
+    if (!window.jspdf) throw new Error("PDFライブラリを読み込めませんでした");
+    await ensureFonts(allText(p.labels));
+    const dpi = 600, s = dpi / 25.4;
+    const totalH = Math.round(297 * s), W = Math.round(210 * s), strips = 4, sh = Math.ceil(totalH / strips);
+    const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+    const cv = document.createElement("canvas"); cv.width = W;
+    for (let i = 0; i < strips; i++) {
+      const h = Math.min(sh, totalH - i * sh); cv.height = h;
+      const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, h);
+      drawSheet(ctx, p.labels, s, (i * sh) / s, true);
+      pdf.addImage(cv, "PNG", 0, (i * sh) / s, 210, h / s, undefined, "FAST");
+      await new Promise(r => setTimeout(r, 0));
+    }
+    pdf.setProperties({ title: p.name });
+    const blob = pdf.output("blob");
+    const filename = `標本ラベル_${p.name.replace(/[\\/:*?"<>|]/g, "_")}.pdf`;
+    showReady({ blob, filename, dlname: `specimen-labels_${stamp()}.pdf`, type: "application/pdf", label: `「${p.name}」のPDFができました` });
+  } catch (e) {
+    toast(e && e.message ? e.message : "PDFを作成できませんでした");
+  } finally { btn.disabled = false; btn.textContent = old; }
+}
+$("pdfBtn").addEventListener("click", makePdf);
+
+// ---------- Handing a file to the user (share sheet on iPad, download elsewhere) ----------
+// Sharing needs a fresh tap, so the file is prepared first and then offered with its own buttons.
+let ready = null, readyUrl = null;
+function showReady(r) {
+  ready = r; if (readyUrl) { URL.revokeObjectURL(readyUrl); readyUrl = null; }
+  $("pdfReadyMsg").textContent = r.label;
+  $("pdfOpen").hidden = r.type !== "application/pdf";
+  $("pdfReady").hidden = false;
+}
+function hideReady() { $("pdfReady").hidden = true; }
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function shareOrDownload(r) {
+  const file = new File([r.blob], r.filename, { type: r.type });
+  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: r.filename }); hideReady(); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  downloadBlob(r.blob, r.dlname || r.filename); hideReady();
+}
+$("pdfShare").addEventListener("click", () => { if (ready) shareOrDownload(ready); });
+$("pdfOpen").addEventListener("click", () => {
+  if (!ready) return;
+  if (!readyUrl) readyUrl = URL.createObjectURL(ready.blob);
+  const w = window.open(readyUrl, "_blank");
+  if (!w) location.href = readyUrl;
+});
+$("pdfClose").addEventListener("click", hideReady);
+
+// ---------- Backup ----------
+function stamp() { const d = new Date(), z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}`; }
+$("exportBtn").addEventListener("click", async () => {
+  await flush();
+  const data = { app: "insect-labels", version: 1, exported: new Date().toISOString(), pages: state.pages, history: state.history };
+  const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+  showReady({ blob, filename: `標本ラベル_バックアップ_${stamp()}.json`, dlname: `specimen-labels-backup_${stamp()}.json`, type: "application/json", label: `バックアップ（${state.pages.length}ページ）ができました` });
+});
+$("importFile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!data || !Array.isArray(data.pages)) throw new Error("bad");
+    const incoming = data.pages.map(normalizePage);
+    if (!incoming.length) throw new Error("bad");
+    // Drop untouched blank pages on this device so the backup doesn't land next to an empty "ページ1".
+    if (state.pages.every(p => p.labels.every(isEmpty))) state.pages = [];
+    let added = 0, replaced = 0;
+    incoming.forEach(np => {
+      const i = state.pages.findIndex(p => p.id === np.id);
+      if (i >= 0) { state.pages[i] = np; replaced++; } else { state.pages.push(np); added++; }
+      dirty.add(np.id);
+    });
+    const h = normalizeHistory(data.history);
+    KEYS.forEach(k => { state.history[k] = [...new Set([...state.history[k], ...h[k]])].slice(0, 5); });
+    store.saveLocal(); await flush();
+    selectPage(incoming[0].id);
+    toast(`読み込みました（追加 ${added}・上書き ${replaced}ページ）`);
+  } catch (err) {
+    toast("このファイルは読み込めません。書き出したバックアップ（.json）を選んでください");
+  }
+});
+
+// ---------- Home-screen hint (iPad / iPhone Safari, not yet installed) ----------
+(function () {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  if (ios && !standalone && lsGet(LS_KEY + ":hintClosed") !== "1") $("installHint").hidden = false;
+  $("installHintClose").addEventListener("click", () => { $("installHint").hidden = true; lsSet(LS_KEY + ":hintClosed", "1"); });
+})();
+
+function renderAll() { renderTabs(); renderHistory(); renderSheet(); renderSel(); renderZoom(); }
+
+// ---------- Boot ----------
+(async function boot() {
+  buildHits();
+  state.zoom = lsGet(LS_KEY + ":zoom") || "fit"; renderZoomButtons();
+  await store.init();
+  const data = await store.loadAll();
+  state.pages = data.pages.sort((a, b) => (a.created || 0) - (b.created || 0));
+  state.history = normalizeHistory(data.history);
+  if (!state.pages.length) { const p = newPageObj("ページ1"); p.created = Date.now(); state.pages.push(p); markDirty(p.id); }
+  const savedCur = lsGet(LS_KEY + ":cur");
+  state.cur = state.pages.some(p => p.id === savedCur) ? savedCur : state.pages[0].id;
+  if (!dirty.size) setStatus("saved", storeLabel());
+  $("loading").hidden = true;
+  renderAll();
+})();
+// Save right away when the app is put in the background (iPad home button, tab switch).
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
+window.addEventListener("pagehide", () => { flush(); });
+})();
+</script>
+</body>
+</html>
