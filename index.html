@@ -162,7 +162,7 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s; } }
 
 .toolbar .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
-.backuprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; }
+.backuprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
 .backuprow .lbl { font-size: 12px; color: var(--ink-2); margin-right: 4px; }
 .backuprow input[type=file] { display: none; }
 .pdfready { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 25;
@@ -229,12 +229,6 @@ button { cursor: pointer; }
       <div class="page-actions" id="pageActions"></div>
       <button class="btn small primary pdfbtn" id="pdfBtn" type="button" title="このページをA4のPDFにする">PDFを出力</button>
     </div>
-    <div class="backuprow">
-      <span class="lbl">バックアップ</span>
-      <button class="btn small" id="exportBtn" type="button" title="全ページと履歴をファイルに書き出す">書き出す</button>
-      <label class="btn small" for="importFile" title="書き出したファイルから読み込む">読み込む</label>
-      <input type="file" id="importFile" accept=".json,application/json">
-    </div>
   </section>
   </div>
 
@@ -264,6 +258,13 @@ button { cursor: pointer; }
     <p class="printnote">ラベルをタップで選択。「まとめて選択」をオンにすると複数のラベルを選べます。キーボードでは Shift+クリックで範囲、Ctrl（⌘）+クリックで追加選択。</p>
   </section>
 </div>
+
+<footer class="backuprow" aria-label="バックアップ">
+  <span class="lbl">バックアップ（全ページ）</span>
+  <button class="btn small" id="exportBtn" type="button" title="全ページと履歴をファイルに書き出す">書き出す</button>
+  <label class="btn small" for="importFile" title="書き出したファイルから読み込む">読み込む</label>
+  <input type="file" id="importFile" accept=".json,application/json">
+</footer>
 
 <div class="pdfready" id="pdfReady" hidden role="dialog" aria-label="PDFの準備ができました">
   <span class="msg" id="pdfReadyMsg">PDFができました</span>
