@@ -97,7 +97,7 @@ button { cursor: pointer; }
 .page-actions input { border: 1px solid var(--line); background: var(--surface-2); border-radius: 4px; padding: 3px 8px; width: 12em; }
 .confirm { font-size: 12px; color: var(--danger); }
 
-.work { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.work { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 12px; align-items: start; }
 @media (max-width: 900px) { .work { grid-template-columns: minmax(0, 1fr); } }
 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -225,7 +225,7 @@ button { cursor: pointer; }
       <div class="tabs" id="tabs"></div>
     </div>
     <div class="pagerow">
-      <button class="btn small" id="newPage" type="button" title="新規ページを追加">＋ 新規</button>
+      <button class="btn small" id="newPage" type="button" title="新規ページを追加">＋ページを追加</button>
       <div class="page-actions" id="pageActions"></div>
       <button class="btn small primary pdfbtn" id="pdfBtn" type="button" title="このページをA4のPDFにする">PDFを出力</button>
     </div>
@@ -610,7 +610,7 @@ function renderSel() {
   hitEls.forEach((b, i) => b.setAttribute("aria-pressed", state.sel.has(i) ? "true" : "false"));
   const p = curPage(), n = state.sel.size;
   const used = p ? p.labels.filter(l => !isEmpty(l)).length : 0;
-  $("selInfo").textContent = n ? `${used}枚／${N}枚 使用中 ・ ${n}枚選択中` : `${used}枚／${N}枚 使用中`;
+  $("selInfo").textContent = n ? `${used}枚 使用中/${N}枚 ・ ${n}枚選択中` : `${used}枚 使用中/${N}枚`;
   $("clearSel").disabled = !n;
   renderTarget();
 }
