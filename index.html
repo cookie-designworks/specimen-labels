@@ -96,7 +96,7 @@ button { cursor: pointer; }
 .sizebox [hidden] { display: none !important; }
 .sizebox { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
 .sizerow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 13px; }
-.sizerow > label:first-child:not(.chk) { color: var(--ink-2); margin-right: 3px; }
+.sizerow > label:first-child:not(.chk) { color: var(--ink-2); margin-right: 3px; min-width: 5.6em; }
 .sizerow input[type=number] { font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 6px; width: 4.2em; }
 .viewbar select, .sizerow select { font: inherit; font-size: 13px; color: var(--ink); background-color: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 28px 4px 10px; -webkit-appearance: none; appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
@@ -262,6 +262,10 @@ button { cursor: pointer; }
         <button class="btn small primary" id="sizeApply" type="button">決定</button>
       </div>
       <div class="sizerow">
+        <label for="fontSel">文字サイズ</label>
+        <select id="fontSel"></select>
+      </div>
+      <div class="sizerow">
         <label class="chk"><input type="checkbox" id="capChk" checked>項目名（採集日: など）を表示</label>
       </div>
       <div class="sizeask" id="sizeAsk" hidden role="alert">
@@ -335,7 +339,8 @@ const layoutCache = new Map();
 function layoutOf(p) {
   const w = (p && p.size && p.size.w) || STD_SIZE.w, h = (p && p.size && p.size.h) || STD_SIZE.h;
   const cap = !p || p.captions !== false;
-  const key = `${w}x${h}${cap ? "c" : ""}`;
+  const fpt = p && p.fontPt ? Number(p.fontPt) : 0;
+  const key = `${w}x${h}${cap ? "c" : ""}f${fpt}`;
   if (layoutCache.has(key)) return layoutCache.get(key);
   const std = w === STD_SIZE.w && h === STD_SIZE.h;
   const gx = std ? 94.712 * PT - w : 1.5, gy = std ? 45.003 * PT - h : 1.5;
@@ -344,13 +349,17 @@ function layoutOf(p) {
   const px = w + gx, py = h + gy;
   const inset = std ? 1 : Math.min(1, Math.max(0.5, Math.min(w, h) / 14));
   const boxW = w - 2 * inset, boxH = h - 2 * inset;
-  const fs = Math.min(5 * PT, ((boxH - 2 * BORDER) / 4) * 0.606);
-  const labelX = std ? 2.36 * PT : fs * 0.47;
-  const valueX = !cap ? labelX : std ? 20.56 * PT : labelX + fs * 3.64;
+  const rh = (boxH - 2 * BORDER) / 4;
+  const autoFs = Math.min(5 * PT, rh * 0.606);
+  const maxPt = Math.floor((rh * 0.85) / PT * 2) / 2; // largest size that still fits a row
+  const fs = fpt ? Math.min(fpt, maxPt) * PT : autoFs;
+  const exact = std && !fpt; // keep the original template's measured positions
+  const labelX = exact ? 2.36 * PT : fs * 0.47;
+  const valueX = !cap ? labelX : exact ? 20.56 * PT : labelX + fs * 3.64;
   const L = {
     w, h, cap, cols, rows, n: cols * rows, px, py,
     x0: (210 - ((cols - 1) * px + w)) / 2, y0: (297 - ((rows - 1) * py + h)) / 2,
-    inset, boxW, boxH, fs, labelX, valueX, padR: 0.5 * Math.min(1, fs / (5 * PT)),
+    inset, boxW, boxH, fs, labelX, valueX, autoPt: autoFs / PT, maxPt, padR: 0.5 * Math.min(1, fs / (5 * PT)),
   };
   layoutCache.set(key, L); return L;
 }
@@ -424,21 +433,22 @@ const allText = labels => labels.map(l => l ? KEYS.map(k => l[k] || "").join("")
 // ---------- State ----------
 const state = { pages: [], cur: null, history: { n: [], d: [], p: [], c: [] }, sel: new Set(), anchor: null, zoom: "fit", undo: null, multi: false };
 const curPage = () => state.pages.find(p => p.id === state.cur);
+const normFont = v => { const n = Number(v); return n >= 2 && n <= 12 ? Math.round(n * 2) / 2 : null; };
 function normalizeSize(sz) {
   const w = Number(sz && sz.w), h = Number(sz && sz.h);
   if (!(w >= SIZE_MIN.w && w <= SIZE_MAX.w && h >= SIZE_MIN.h && h <= SIZE_MAX.h)) return { ...STD_SIZE };
   return { w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 };
 }
 function newPageObj(name, like) {
-  const p = { id: uid(), name, size: like ? normalizeSize(like.size) : { ...DEFAULT_SIZE }, captions: !like || like.captions !== false, updated: Date.now() };
+  const p = { id: uid(), name, size: like ? normalizeSize(like.size) : { ...DEFAULT_SIZE }, captions: !like || like.captions !== false, fontPt: like ? normFont(like.fontPt) : null, updated: Date.now() };
   p.labels = Array.from({ length: layoutOf(p).n }, blank); return p;
 }
 function normalizePage(p) {
-  const size = normalizeSize(p.size), captions = p.captions !== false;
+  const size = normalizeSize(p.size), captions = p.captions !== false, fontPt = normFont(p.fontPt);
   const labels = Array.from({ length: layoutOf({ size, captions }).n }, (_, i) => {
     const l = (p.labels || [])[i] || {}; return { n: String(l.n || ""), d: String(l.d || ""), p: String(l.p || ""), c: String(l.c || "") };
   });
-  return { id: String(p.id), name: String(p.name || "ページ"), size, captions, labels, updated: Number(p.updated) || 0, created: Number(p.created) || Number(p.updated) || 0 };
+  return { id: String(p.id), name: String(p.name || "ページ"), size, captions, fontPt, labels, updated: Number(p.updated) || 0, created: Number(p.created) || Number(p.updated) || 0 };
 }
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -534,7 +544,7 @@ function renderTarget() {
   el.append("書き込み先: ", b, t.length > 1 ? `（${t.length}枚）` : "", state.sel.size ? "" : " ・ 未選択のため次の空きラベル");
 }
 const isRun = t => t.every((v, i) => i === 0 || v === t[i - 1] + 1);
-function snapshotUndo(p) { state.undo = { id: p.id, size: { ...p.size }, captions: p.captions, labels: p.labels.map(l => ({ ...l })) }; $("undoBtn").disabled = false; }
+function snapshotUndo(p) { state.undo = { id: p.id, size: { ...p.size }, captions: p.captions, fontPt: p.fontPt, labels: p.labels.map(l => ({ ...l })) }; $("undoBtn").disabled = false; }
 function applyEntry(entry) {
   const p = curPage(); if (!p) return;
   if (isEmpty(entry)) { toast("4項目のいずれかを入力してください"); return; }
@@ -650,6 +660,11 @@ function renderSize() {
     $("sizeW").value = fmtMm(p.size.w); $("sizeH").value = fmtMm(p.size.h);
   }
   $("capChk").checked = p.captions !== false;
+  const fsel = $("fontSel"); fsel.textContent = "";
+  const fopts = [["auto", `自動（${fmtMm(L.autoPt)}pt）`]];
+  for (let v = 2.5; v <= L.maxPt + 1e-9; v += 0.5) fopts.push([String(v), `${v}pt`]);
+  fopts.forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; fsel.appendChild(o); });
+  fsel.value = p.fontPt ? String(p.fontPt) : "auto";
   const ask = $("sizeAsk");
   if (sizeAsk && sizeAsk.id === p.id) {
     $("sizeAskMsg").textContent = `${fmtMm(sizeAsk.size.w)}×${fmtMm(sizeAsk.size.h)}mmにすると、ラベルが${sizeAsk.nl}枚までになり、No.${sizeAsk.nl + 1}以降に書き込んだ${sizeAsk.lost}枚が消えます。変更しますか？`;
@@ -666,10 +681,12 @@ function requestSize(size, captions, force) {
   const changedSize = size.w !== p.size.w || size.h !== p.size.h;
   if (lost) snapshotUndo(p); else { state.undo = null; $("undoBtn").disabled = true; }
   p.size = size; p.captions = captions;
+  const fontReset = p.fontPt && p.fontPt > layoutOf({ size, captions }).maxPt;
+  if (fontReset) p.fontPt = null;
   p.labels = Array.from({ length: nl }, (_, i) => p.labels[i] ? { ...p.labels[i] } : blank());
   state.sel = new Set(); state.anchor = null;
   markDirty(p.id); renderAll();
-  if (changedSize) toast(`ラベルを${fmtMm(size.w)}×${fmtMm(size.h)}mm（A4に${nl}枚）にしました`);
+  if (changedSize) toast(`ラベルを${fmtMm(size.w)}×${fmtMm(size.h)}mm（A4に${nl}枚）にしました${fontReset ? "。文字サイズは自動に戻しました" : ""}`);
 }
 $("sizeSel").addEventListener("change", e => {
   const p = curPage(); const v = e.target.value;
@@ -690,6 +707,10 @@ function applyCustomSize() {
 }
 $("sizeApply").addEventListener("click", applyCustomSize);
 ["sizeW", "sizeH"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); applyCustomSize(); } }));
+$("fontSel").addEventListener("change", e => {
+  const p = curPage(); p.fontPt = e.target.value === "auto" ? null : Number(e.target.value);
+  markDirty(p.id); renderAll();
+});
 $("capChk").addEventListener("change", e => { const p = curPage(); requestSize(p.size, e.target.checked); });
 $("sizeAskOk").addEventListener("click", () => { if (sizeAsk) requestSize(sizeAsk.size, sizeAsk.captions, true); });
 $("sizeAskNo").addEventListener("click", () => { sizeAsk = null; renderSize(); });
@@ -790,7 +811,7 @@ $("clearSel").addEventListener("click", () => {
 });
 $("undoBtn").addEventListener("click", () => {
   const u = state.undo; if (!u) return; const p = state.pages.find(x => x.id === u.id); if (!p) return;
-  p.labels = u.labels; if (u.size) { p.size = u.size; p.captions = u.captions; } state.undo = null; $("undoBtn").disabled = true; markDirty(p.id); renderAll(); toast("元に戻しました");
+  p.labels = u.labels; if (u.size) { p.size = u.size; p.captions = u.captions; p.fontPt = u.fontPt; } state.undo = null; $("undoBtn").disabled = true; markDirty(p.id); renderAll(); toast("元に戻しました");
 });
 $("zoomSel").addEventListener("change", e => {
   state.zoom = e.target.value; lsSet(LS_KEY + ":zoom", state.zoom); renderSheet();
