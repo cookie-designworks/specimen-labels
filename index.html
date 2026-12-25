@@ -93,6 +93,17 @@ button { cursor: pointer; }
 .tab:hover { border-color: var(--ink-2); }
 .tab[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 500; }
 .tab .cnt { color: var(--ink-2); font-size: 11px; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.sizebox { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.sizerow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 13px; }
+.sizerow > label:first-child:not(.chk) { color: var(--ink-2); margin-right: 3px; }
+.sizerow input[type=number] { font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 6px; width: 4.2em; }
+.viewbar select, .sizerow select { font: inherit; font-size: 13px; color: var(--ink); background-color: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 28px 4px 10px; -webkit-appearance: none; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+.sizerow select:hover { border-color: var(--ink-2); }
+.sizerow .chk { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); cursor: pointer; }
+.sizerow .chk input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.sizeask { display: flex; flex-direction: column; gap: 6px; font-size: 13px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
 .page-actions { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .page-actions input { border: 1px solid var(--line); background: var(--surface-2); border-radius: 4px; padding: 3px 8px; width: 12em; }
 .confirm { font-size: 12px; color: var(--danger); }
@@ -183,7 +194,7 @@ button { cursor: pointer; }
 <header class="top">
   <div class="brand">
     <h1>昆虫標本ラベル</h1>
-    <span class="spec">32×14mm ・ A4に108枚（6列×18段）</span>
+    <span class="spec" id="spec">32×14mm ・ A4に108枚（6列×18段）</span>
   </div>
   <span class="status" id="status" data-s="idle">準備中</span>
 </header>
@@ -229,6 +240,33 @@ button { cursor: pointer; }
     <div class="pagerow">
       <button class="btn small" id="newPage" type="button" title="新規ページを追加">＋ページを追加</button>
       <div class="page-actions" id="pageActions"></div>
+    </div>
+    <div class="sizebox">
+      <div class="sizerow">
+        <label for="sizeSel">ラベルサイズ</label>
+        <select id="sizeSel">
+          <option value="32x14">32×14mm（標準）</option>
+          <option value="15x12">15×12mm</option>
+          <option value="15x10">15×10mm</option>
+          <option value="12x10">12×10mm</option>
+          <option value="12x8">12×8mm</option>
+          <option value="custom">自由入力…</option>
+        </select>
+      </div>
+      <div class="sizerow" id="customSize" hidden>
+        <label for="sizeW">横</label><input id="sizeW" type="number" inputmode="decimal" min="10" max="60" step="0.5" aria-label="横幅（mm）">
+        <span>×</span>
+        <label for="sizeH">縦</label><input id="sizeH" type="number" inputmode="decimal" min="6" max="30" step="0.5" aria-label="高さ（mm）">
+        <span>mm</span>
+        <button class="btn small primary" id="sizeApply" type="button">決定</button>
+      </div>
+      <div class="sizerow">
+        <label class="chk"><input type="checkbox" id="capChk" checked>項目名（採集日: など）を表示</label>
+      </div>
+      <div class="sizeask" id="sizeAsk" hidden role="alert">
+        <span id="sizeAskMsg"></span>
+        <span class="sizerow"><button class="btn small danger" id="sizeAskOk" type="button">変更する</button><button class="btn small" id="sizeAskNo" type="button">やめる</button></span>
+      </div>
     </div>
   </section>
   </div>
@@ -281,17 +319,40 @@ button { cursor: pointer; }
 "use strict";
 // ---------- Geometry (mm), measured from the original template ----------
 const PT = 25.4 / 72;
-const COLS = 6, ROWS = 18, N = COLS * ROWS;
-const CELL_W = 32, CELL_H = 14;
-const PITCH_X = 94.712 * PT, PITCH_Y = 45.003 * PT;
-const X0 = (210 - ((COLS - 1) * PITCH_X + CELL_W)) / 2;
-const Y0 = (297 - ((ROWS - 1) * PITCH_Y + CELL_H)) / 2;
 const RING = 0.25 * PT;            // light grey cutting frame
-const INSET = 1, BOX_W = 30, BOX_H = 12;
 const BORDER = 0.5 * PT;           // black frame
 const RULE = 0.208 * PT;           // inner rules
-const LABEL_X = 2.36 * PT, VALUE_X = 20.56 * PT;
-const FS = 5 * PT;                 // 5pt text
+// Label sizes (mm). 32×14 is the original template; the others follow the
+// commonly recommended 12–15mm wide × 8–12mm high specimen labels.
+const STD_SIZE = { w: 32, h: 14 };
+const SIZE_PRESETS = [[32, 14], [15, 12], [15, 10], [12, 10], [12, 8]];
+const SIZE_MIN = { w: 10, h: 6 }, SIZE_MAX = { w: 60, h: 30 };
+const PRINT_W = 200, PRINT_H = 287; // A4 minus a 5mm margin all round
+const layoutCache = new Map();
+// Everything that depends on a page's label size: grid, frame, text size and columns.
+function layoutOf(p) {
+  const w = (p && p.size && p.size.w) || STD_SIZE.w, h = (p && p.size && p.size.h) || STD_SIZE.h;
+  const cap = !p || p.captions !== false;
+  const key = `${w}x${h}${cap ? "c" : ""}`;
+  if (layoutCache.has(key)) return layoutCache.get(key);
+  const std = w === STD_SIZE.w && h === STD_SIZE.h;
+  const gx = std ? 94.712 * PT - w : 1.5, gy = std ? 45.003 * PT - h : 1.5;
+  const cols = Math.max(1, Math.floor((PRINT_W + gx) / (w + gx)));
+  const rows = Math.max(1, Math.floor((PRINT_H + gy) / (h + gy)));
+  const px = w + gx, py = h + gy;
+  const inset = std ? 1 : Math.min(1, Math.max(0.5, Math.min(w, h) / 14));
+  const boxW = w - 2 * inset, boxH = h - 2 * inset;
+  const fs = Math.min(5 * PT, ((boxH - 2 * BORDER) / 4) * 0.606);
+  const labelX = std ? 2.36 * PT : fs * 0.47;
+  const valueX = !cap ? labelX : std ? 20.56 * PT : labelX + fs * 3.64;
+  const L = {
+    w, h, cap, cols, rows, n: cols * rows, px, py,
+    x0: (210 - ((cols - 1) * px + w)) / 2, y0: (297 - ((rows - 1) * py + h)) / 2,
+    inset, boxW, boxH, fs, labelX, valueX, padR: 0.5 * Math.min(1, fs / (5 * PT)),
+  };
+  layoutCache.set(key, L); return L;
+}
+const fmtMm = v => String(Math.round(v * 10) / 10);
 const FONT = '"Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif';
 const KEYS = ["n", "d", "p", "c"];
 const CAPTIONS = ["和　名:", "採集日:", "採集地:", "採集者:"];
@@ -303,10 +364,11 @@ const sameEntry = (a, b) => KEYS.every(k => (a[k] || "") === (b[k] || ""));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const $ = id => document.getElementById(id);
 
-function cellOrigin(i) { return [X0 + (i % COLS) * PITCH_X, Y0 + Math.floor(i / COLS) * PITCH_Y]; }
+function cellOrigin(i, L) { return [L.x0 + (i % L.cols) * L.px, L.y0 + Math.floor(i / L.cols) * L.py]; }
 
 // ---------- Drawing ----------
-function drawLabel(ctx, ox, oy, lab, s, ring) {
+function drawLabel(ctx, ox, oy, lab, s, ring, L) {
+  const { w: CELL_W, h: CELL_H, boxW: BOX_W, boxH: BOX_H, fs: FS } = L;
   if (ring) {
     ctx.fillStyle = "#e6e6e6";
     ctx.fillRect(ox * s, oy * s, CELL_W * s, RING * s);
@@ -314,7 +376,7 @@ function drawLabel(ctx, ox, oy, lab, s, ring) {
     ctx.fillRect(ox * s, oy * s, RING * s, CELL_H * s);
     ctx.fillRect((ox + CELL_W - RING) * s, oy * s, RING * s, CELL_H * s);
   }
-  const bx = ox + INSET, by = oy + INSET;
+  const bx = ox + L.inset, by = oy + L.inset;
   ctx.fillStyle = "#000";
   ctx.fillRect(bx * s, by * s, BOX_W * s, BORDER * s);
   ctx.fillRect(bx * s, (by + BOX_H - BORDER) * s, BOX_W * s, BORDER * s);
@@ -323,24 +385,26 @@ function drawLabel(ctx, ox, oy, lab, s, ring) {
   const top = by + BORDER, ih = BOX_H - 2 * BORDER, rh = ih / 4;
   for (let k = 1; k < 4; k++) ctx.fillRect((bx + BORDER) * s, (top + rh * k - RULE / 2) * s, (BOX_W - 2 * BORDER) * s, RULE * s);
   ctx.textBaseline = "middle";
-  const avail = BOX_W - BORDER - 0.5 - VALUE_X;
+  const avail = BOX_W - BORDER - L.padR - L.valueX;
   for (let k = 0; k < 4; k++) {
-    const cy = (top + rh * (k + 0.5) + 0.06) * s;
-    ctx.font = `300 ${FS * s}px ${FONT}`;
-    ctx.fillText(CAPTIONS[k], (bx + LABEL_X) * s, cy);
+    const cy = (top + rh * (k + 0.5) + 0.06 * FS / (5 * PT)) * s;
+    if (L.cap) {
+      ctx.font = `300 ${FS * s}px ${FONT}`;
+      ctx.fillText(CAPTIONS[k], (bx + L.labelX) * s, cy);
+    }
     const v = String((lab && lab[KEYS[k]]) || "");
     if (!v) continue;
     ctx.font = `400 ${FS * s}px ${FONT}`;
     const w = ctx.measureText(v).width, max = avail * s;
-    const x = (bx + VALUE_X) * s;
+    const x = (bx + L.valueX) * s;
     if (w > max) { ctx.save(); ctx.translate(x, 0); ctx.scale(max / w, 1); ctx.fillText(v, 0, cy); ctx.restore(); }
     else ctx.fillText(v, x, cy);
   }
 }
-function drawSheet(ctx, labels, s, offY, ring) {
+function drawSheet(ctx, labels, s, offY, ring, L) {
   ctx.save();
   ctx.translate(0, -offY * s);
-  for (let i = 0; i < N; i++) { const [x, y] = cellOrigin(i); drawLabel(ctx, x, y, labels[i], s, ring); }
+  for (let i = 0; i < L.n; i++) { const [x, y] = cellOrigin(i, L); drawLabel(ctx, x, y, labels[i], s, ring, L); }
   ctx.restore();
 }
 async function ensureFonts(extra) {
@@ -358,12 +422,21 @@ const allText = labels => labels.map(l => l ? KEYS.map(k => l[k] || "").join("")
 // ---------- State ----------
 const state = { pages: [], cur: null, history: { n: [], d: [], p: [], c: [] }, sel: new Set(), anchor: null, zoom: "fit", undo: null, multi: false };
 const curPage = () => state.pages.find(p => p.id === state.cur);
-function newPageObj(name) { return { id: uid(), name, labels: Array.from({ length: N }, blank), updated: Date.now() }; }
+function normalizeSize(sz) {
+  const w = Number(sz && sz.w), h = Number(sz && sz.h);
+  if (!(w >= SIZE_MIN.w && w <= SIZE_MAX.w && h >= SIZE_MIN.h && h <= SIZE_MAX.h)) return { ...STD_SIZE };
+  return { w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 };
+}
+function newPageObj(name, like) {
+  const p = { id: uid(), name, size: normalizeSize(like && like.size), captions: !like || like.captions !== false, updated: Date.now() };
+  p.labels = Array.from({ length: layoutOf(p).n }, blank); return p;
+}
 function normalizePage(p) {
-  const labels = Array.from({ length: N }, (_, i) => {
+  const size = normalizeSize(p.size), captions = p.captions !== false;
+  const labels = Array.from({ length: layoutOf({ size, captions }).n }, (_, i) => {
     const l = (p.labels || [])[i] || {}; return { n: String(l.n || ""), d: String(l.d || ""), p: String(l.p || ""), c: String(l.c || "") };
   });
-  return { id: String(p.id), name: String(p.name || "ページ"), labels, updated: Number(p.updated) || 0, created: Number(p.created) || Number(p.updated) || 0 };
+  return { id: String(p.id), name: String(p.name || "ページ"), size, captions, labels, updated: Number(p.updated) || 0, created: Number(p.created) || Number(p.updated) || 0 };
 }
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -445,6 +518,7 @@ function targets() {
   if (state.sel.size > 1) return [...state.sel].sort((a, b) => a - b);
   let start = state.sel.size === 1 ? [...state.sel][0] : p.labels.findIndex(isEmpty);
   if (start < 0) return [];
+  const N = p.labels.length;
   const cnt = Math.max(1, Math.min(N, parseInt($("count").value, 10) || 1));
   const out = []; for (let i = start; i < Math.min(N, start + cnt); i++) out.push(i);
   return out;
@@ -458,7 +532,7 @@ function renderTarget() {
   el.append("書き込み先: ", b, t.length > 1 ? `（${t.length}枚）` : "", state.sel.size ? "" : " ・ 未選択のため次の空きラベル");
 }
 const isRun = t => t.every((v, i) => i === 0 || v === t[i - 1] + 1);
-function snapshotUndo(p) { state.undo = { id: p.id, labels: p.labels.map(l => ({ ...l })) }; $("undoBtn").disabled = false; }
+function snapshotUndo(p) { state.undo = { id: p.id, size: { ...p.size }, captions: p.captions, labels: p.labels.map(l => ({ ...l })) }; $("undoBtn").disabled = false; }
 function applyEntry(entry) {
   const p = curPage(); if (!p) return;
   if (isEmpty(entry)) { toast("4項目のいずれかを入力してください"); return; }
@@ -469,7 +543,7 @@ function applyEntry(entry) {
   markDirty(p.id);
   // advance to the next label after a sequential fill
   if (state.sel.size <= 1) {
-    const next = t[t.length - 1] + 1;
+    const next = t[t.length - 1] + 1, N = p.labels.length;
     state.sel = new Set(next < N ? [next] : []); state.anchor = next < N ? next : null;
   }
   renderAll();
@@ -517,7 +591,7 @@ function renderTabs() {
     const b = document.createElement("button"); b.type = "button"; b.className = "tab";
     b.setAttribute("aria-current", p.id === state.cur ? "true" : "false");
     b.append(p.name);
-    const c = document.createElement("span"); c.className = "cnt"; c.textContent = `${p.labels.filter(l => !isEmpty(l)).length}/${N}`;
+    const c = document.createElement("span"); c.className = "cnt"; c.textContent = `${p.labels.filter(l => !isEmpty(l)).length}/${p.labels.length}`;
     b.appendChild(c);
     b.addEventListener("click", () => selectPage(p.id));
     tabs.appendChild(b);
@@ -543,10 +617,10 @@ function renderTabs() {
 }
 function mkBtn(t, cls, fn) { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = t; b.addEventListener("click", fn); return b; }
 function nextName() { let i = state.pages.length + 1; const names = new Set(state.pages.map(p => p.name)); while (names.has("ページ" + i)) i++; return "ページ" + i; }
-function selectPage(id) { state.cur = id; lsSet(LS_KEY + ":cur", id); state.sel = new Set(); state.anchor = null; pageUi = null; state.undo = null; $("undoBtn").disabled = true; renderAll(); }
-function addPage() { const p = newPageObj(nextName()); p.created = Date.now(); state.pages.push(p); markDirty(p.id); selectPage(p.id); }
+function selectPage(id) { sizeAsk = null; $("customSize").hidden = true; state.cur = id; lsSet(LS_KEY + ":cur", id); state.sel = new Set(); state.anchor = null; pageUi = null; state.undo = null; $("undoBtn").disabled = true; renderAll(); }
+function addPage() { const p = newPageObj(nextName(), curPage()); p.created = Date.now(); state.pages.push(p); markDirty(p.id); selectPage(p.id); }
 function duplicatePage() {
-  const s = curPage(); const p = newPageObj(s.name + " のコピー"); p.labels = s.labels.map(l => ({ ...l })); p.created = Date.now();
+  const s = curPage(); const p = newPageObj(s.name + " のコピー", s); p.labels = s.labels.map(l => ({ ...l })); p.created = Date.now();
   state.pages.splice(state.pages.indexOf(s) + 1, 0, p); markDirty(p.id); selectPage(p.id); toast("ページを複製しました");
 }
 async function deletePage() {
@@ -558,6 +632,65 @@ async function deletePage() {
   toast(`「${p.name}」を削除しました`);
 }
 $("newPage").addEventListener("click", addPage);
+
+// ---------- Label size (per page) ----------
+let sizeAsk = null; // pending change that would drop filled labels
+function renderSize() {
+  const p = curPage(); if (!p) return;
+  const L = layoutOf(p), key = `${p.size.w}x${p.size.h}`;
+  $("spec").textContent = `${fmtMm(L.w)}×${fmtMm(L.h)}mm ・ A4に${L.n}枚（${L.cols}列×${L.rows}段）`;
+  $("count").max = L.n;
+  const sel = $("sizeSel");
+  const preset = SIZE_PRESETS.some(([w, h]) => `${w}x${h}` === key);
+  if (!$("customSize").hidden && sel.value === "custom") { /* keep the open inputs */ }
+  else { sel.value = preset ? key : "custom"; $("customSize").hidden = preset; }
+  if ($("customSize").hidden || document.activeElement !== $("sizeW") && document.activeElement !== $("sizeH")) {
+    $("sizeW").value = fmtMm(p.size.w); $("sizeH").value = fmtMm(p.size.h);
+  }
+  $("capChk").checked = p.captions !== false;
+  const ask = $("sizeAsk");
+  if (sizeAsk && sizeAsk.id === p.id) {
+    $("sizeAskMsg").textContent = `${fmtMm(sizeAsk.size.w)}×${fmtMm(sizeAsk.size.h)}mmにすると、ラベルが${sizeAsk.nl}枚までになり、No.${sizeAsk.nl + 1}以降に書き込んだ${sizeAsk.lost}枚が消えます。変更しますか？`;
+    ask.hidden = false;
+  } else ask.hidden = true;
+}
+function requestSize(size, captions, force) {
+  const p = curPage(); if (!p) return;
+  size = normalizeSize(size);
+  const nl = layoutOf({ size, captions }).n;
+  const lost = p.labels.slice(nl).filter(l => !isEmpty(l)).length;
+  if (lost && !force) { sizeAsk = { id: p.id, size, captions, nl, lost }; renderSize(); return; }
+  sizeAsk = null;
+  const changedSize = size.w !== p.size.w || size.h !== p.size.h;
+  if (lost) snapshotUndo(p); else { state.undo = null; $("undoBtn").disabled = true; }
+  p.size = size; p.captions = captions;
+  p.labels = Array.from({ length: nl }, (_, i) => p.labels[i] ? { ...p.labels[i] } : blank());
+  state.sel = new Set(); state.anchor = null;
+  markDirty(p.id); renderAll();
+  if (changedSize) toast(`ラベルを${fmtMm(size.w)}×${fmtMm(size.h)}mm（A4に${nl}枚）にしました`);
+}
+$("sizeSel").addEventListener("change", e => {
+  const p = curPage(); const v = e.target.value;
+  if (v === "custom") {
+    $("customSize").hidden = false; $("sizeW").value = fmtMm(p.size.w); $("sizeH").value = fmtMm(p.size.h);
+    setTimeout(() => $("sizeW").focus(), 0); return;
+  }
+  $("customSize").hidden = true;
+  const [w, h] = v.split("x").map(Number); requestSize({ w, h }, p.captions !== false);
+});
+function applyCustomSize() {
+  const p = curPage();
+  const w = parseFloat($("sizeW").value), h = parseFloat($("sizeH").value);
+  if (!(w >= SIZE_MIN.w && w <= SIZE_MAX.w && h >= SIZE_MIN.h && h <= SIZE_MAX.h)) {
+    toast(`横は${SIZE_MIN.w}〜${SIZE_MAX.w}mm、縦は${SIZE_MIN.h}〜${SIZE_MAX.h}mmで入力してください`); return;
+  }
+  requestSize({ w, h }, p.captions !== false);
+}
+$("sizeApply").addEventListener("click", applyCustomSize);
+["sizeW", "sizeH"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); applyCustomSize(); } }));
+$("capChk").addEventListener("change", e => { const p = curPage(); requestSize(p.size, e.target.checked); });
+$("sizeAskOk").addEventListener("click", () => { if (sizeAsk) requestSize(sizeAsk.size, sizeAsk.captions, true); });
+$("sizeAskNo").addEventListener("click", () => { sizeAsk = null; renderSize(); });
 
 // ---------- Sheet rendering & selection ----------
 let drawToken = 0;
@@ -584,25 +717,27 @@ async function renderSheet() {
   sheet.style.width = cw + "px"; sheet.style.height = ch + "px";
   const ctx = cv.getContext("2d");
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
-  drawSheet(ctx, p.labels, cssPerMm * dpr, 0, true);
-  layoutHits(cssPerMm);
+  const L = layoutOf(p);
+  drawSheet(ctx, p.labels, cssPerMm * dpr, 0, true, L);
+  if (hitEls.length !== L.n) buildHits(L.n);
+  layoutHits(cssPerMm, L);
 }
 let hitEls = [];
-function buildHits() {
+function buildHits(n) {
   const box = $("hits"); box.textContent = ""; hitEls = [];
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < n; i++) {
     const b = document.createElement("button"); b.type = "button"; b.className = "hit"; b.dataset.i = i;
     b.addEventListener("click", e => onHit(i, e));
     b.addEventListener("keydown", e => onHitKey(i, e));
     box.appendChild(b); hitEls.push(b);
   }
 }
-function layoutHits(cssPerMm) {
+function layoutHits(cssPerMm, L) {
   const p = curPage();
   hitEls.forEach((b, i) => {
-    const [x, y] = cellOrigin(i);
+    const [x, y] = cellOrigin(i, L);
     b.style.left = x * cssPerMm + "px"; b.style.top = y * cssPerMm + "px";
-    b.style.width = CELL_W * cssPerMm + "px"; b.style.height = CELL_H * cssPerMm + "px";
+    b.style.width = L.w * cssPerMm + "px"; b.style.height = L.h * cssPerMm + "px";
     const l = p.labels[i];
     b.setAttribute("aria-label", `No.${i + 1} ${isEmpty(l) ? "空き" : [l.n, l.d, l.p, l.c].filter(Boolean).join(" / ")}`);
   });
@@ -613,7 +748,7 @@ function renderSel() {
   const p = curPage(), n = state.sel.size;
   const used = p ? p.labels.filter(l => !isEmpty(l)).length : 0;
   const info = $("selInfo"); info.textContent = "";
-  const l1 = document.createElement("span"); l1.textContent = `${used}枚 使用中/${N}枚`; info.appendChild(l1);
+  const l1 = document.createElement("span"); l1.textContent = `${used}枚 使用中/${p ? p.labels.length : 0}枚`; info.appendChild(l1);
   if (n) { const l2 = document.createElement("span"); l2.className = "selcount"; l2.textContent = `${n}枚選択中`; info.appendChild(l2); }
   $("clearSel").disabled = !n;
   renderTarget();
@@ -634,13 +769,14 @@ function onHit(i, e) {
   renderSel();
 }
 function onHitKey(i, e) {
-  const mv = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLS, ArrowUp: -COLS }[e.key];
+  const L = layoutOf(curPage());
+  const mv = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: L.cols, ArrowUp: -L.cols }[e.key];
   if (mv == null) return;
   e.preventDefault();
-  const j = i + mv; if (j < 0 || j >= N) return;
+  const j = i + mv; if (j < 0 || j >= L.n) return;
   hitEls[j].focus(); onHit(j, { shiftKey: e.shiftKey, ctrlKey: false, metaKey: false });
 }
-$("selAll").addEventListener("click", () => { state.sel = new Set(Array.from({ length: N }, (_, i) => i)); state.anchor = 0; renderSel(); });
+$("selAll").addEventListener("click", () => { state.sel = new Set(Array.from({ length: curPage().labels.length }, (_, i) => i)); state.anchor = 0; renderSel(); });
 $("selNone").addEventListener("click", () => { state.sel = new Set(); state.anchor = null; renderSel(); });
 $("multiBtn").addEventListener("click", () => {
   state.multi = !state.multi; $("multiBtn").setAttribute("aria-pressed", state.multi ? "true" : "false");
@@ -652,7 +788,7 @@ $("clearSel").addEventListener("click", () => {
 });
 $("undoBtn").addEventListener("click", () => {
   const u = state.undo; if (!u) return; const p = state.pages.find(x => x.id === u.id); if (!p) return;
-  p.labels = u.labels; state.undo = null; $("undoBtn").disabled = true; markDirty(p.id); renderAll(); toast("元に戻しました");
+  p.labels = u.labels; if (u.size) { p.size = u.size; p.captions = u.captions; } state.undo = null; $("undoBtn").disabled = true; markDirty(p.id); renderAll(); toast("元に戻しました");
 });
 $("zoomSel").addEventListener("change", e => {
   state.zoom = e.target.value; lsSet(LS_KEY + ":zoom", state.zoom); renderSheet();
@@ -670,12 +806,13 @@ async function renderZoom() {
   await ensureFonts(KEYS.map(k => f[k]).join(""));
   if (my !== zoomToken) return;
   const cv = $("zoomCanvas"); const wrap = cv.parentElement;
+  const L = layoutOf(curPage());
   const avail = Math.max(200, Math.min(400, wrap.clientWidth - 20));
-  const cssPerMm = avail / CELL_W; const dpr = window.devicePixelRatio || 1;
-  cv.style.width = CELL_W * cssPerMm + "px"; cv.style.height = CELL_H * cssPerMm + "px";
-  cv.width = Math.round(CELL_W * cssPerMm * dpr); cv.height = Math.round(CELL_H * cssPerMm * dpr);
+  const cssPerMm = Math.min(avail / L.w, 175 / L.h); const dpr = window.devicePixelRatio || 1;
+  cv.style.width = L.w * cssPerMm + "px"; cv.style.height = L.h * cssPerMm + "px";
+  cv.width = Math.round(L.w * cssPerMm * dpr); cv.height = Math.round(L.h * cssPerMm * dpr);
   const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
-  drawLabel(ctx, 0, 0, f, cssPerMm * dpr, true);
+  drawLabel(ctx, 0, 0, f, cssPerMm * dpr, true, L);
 }
 
 // ---------- PDF ----------
@@ -693,7 +830,7 @@ async function makePdf() {
     for (let i = 0; i < strips; i++) {
       const h = Math.min(sh, totalH - i * sh); cv.height = h;
       const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, h);
-      drawSheet(ctx, p.labels, s, (i * sh) / s, true);
+      drawSheet(ctx, p.labels, s, (i * sh) / s, true, layoutOf(p));
       pdf.addImage(cv, "PNG", 0, (i * sh) / s, 210, h / s, undefined, "FAST");
       await new Promise(r => setTimeout(r, 0));
     }
@@ -781,11 +918,10 @@ $("importFile").addEventListener("change", async e => {
   $("installHintClose").addEventListener("click", () => { $("installHint").hidden = true; lsSet(LS_KEY + ":hintClosed", "1"); });
 })();
 
-function renderAll() { renderTabs(); renderHistory(); renderSheet(); renderSel(); renderZoom(); }
+function renderAll() { renderTabs(); renderSize(); renderHistory(); renderSheet(); renderSel(); renderZoom(); }
 
 // ---------- Boot ----------
 (async function boot() {
-  buildHits();
   state.zoom = lsGet(LS_KEY + ":zoom") || "fit"; renderZoomButtons();
   await store.init();
   const data = await store.loadAll();
