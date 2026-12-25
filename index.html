@@ -141,8 +141,11 @@ button { cursor: pointer; }
 .sheetcol { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
 .toolbar .sel { font-size: 13px; font-variant-numeric: tabular-nums; margin-right: auto; }
-.toolbar .zoom { display: inline-flex; gap: 2px; }
-.toolbar .zoom .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.viewbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); margin-bottom: -2px; }
+.viewbar select { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 28px 4px 10px; -webkit-appearance: none; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+.viewbar select:hover { border-color: var(--ink-2); }
 .desk { background: var(--desk); border-radius: var(--radius); overflow: auto; max-height: calc(100vh - 150px); min-height: 320px; padding: 16px; }
 .sheet { position: relative; margin: 0 auto; box-shadow: 0 2px 10px rgba(0,0,0,.18); background: #fff; }
 .sheet canvas { display: block; }
@@ -224,7 +227,7 @@ button { cursor: pointer; }
     <div class="pagerow">
       <button class="btn small" id="newPage" type="button" title="新規ページを追加">＋ 新規</button>
       <div class="page-actions" id="pageActions"></div>
-      <button class="btn small primary pdfbtn" id="pdfBtn" type="button" title="このページをA4のPDFにする">A4 PDF</button>
+      <button class="btn small primary pdfbtn" id="pdfBtn" type="button" title="このページをA4のPDFにする">PDFを出力</button>
     </div>
     <div class="backuprow">
       <span class="lbl">バックアップ</span>
@@ -243,11 +246,14 @@ button { cursor: pointer; }
       <button class="btn small" id="selAll" type="button">全て選択</button>
       <button class="btn small" id="selNone" type="button">選択解除</button>
       <button class="btn small danger" id="clearSel" type="button">選択ラベルを消去</button>
-      <span class="zoom" role="group" aria-label="表示倍率">
-        <button class="btn small" type="button" data-zoom="fit">全体</button>
-        <button class="btn small" type="button" data-zoom="1">100%</button>
-        <button class="btn small" type="button" data-zoom="2">200%</button>
-      </span>
+    </div>
+    <div class="viewbar">
+      <label for="zoomSel">表示サイズ</label>
+      <select id="zoomSel">
+        <option value="fit">全体</option>
+        <option value="1">100%</option>
+        <option value="2">200%</option>
+      </select>
     </div>
     <div class="desk" id="desk">
       <div class="sheet" id="sheet">
@@ -643,10 +649,13 @@ $("undoBtn").addEventListener("click", () => {
   const u = state.undo; if (!u) return; const p = state.pages.find(x => x.id === u.id); if (!p) return;
   p.labels = u.labels; state.undo = null; $("undoBtn").disabled = true; markDirty(p.id); renderAll(); toast("元に戻しました");
 });
-document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => {
-  state.zoom = b.dataset.zoom; lsSet(LS_KEY + ":zoom", state.zoom); renderZoomButtons(); renderSheet();
-}));
-function renderZoomButtons() { document.querySelectorAll("[data-zoom]").forEach(b => b.setAttribute("aria-pressed", b.dataset.zoom === state.zoom ? "true" : "false")); }
+$("zoomSel").addEventListener("change", e => {
+  state.zoom = e.target.value; lsSet(LS_KEY + ":zoom", state.zoom); renderSheet();
+});
+function renderZoomButtons() {
+  if (![...$("zoomSel").options].some(o => o.value === state.zoom)) state.zoom = "fit";
+  $("zoomSel").value = state.zoom;
+}
 let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (state.zoom === "fit") renderSheet(); renderZoom(); }, 120); });
 
 // ---------- Zoomed single-label preview ----------
