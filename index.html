@@ -89,8 +89,8 @@ button { cursor: pointer; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .pagerow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pagerow .pdfbtn { margin-left: auto; white-space: nowrap; }
-.tab { border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 4px 10px; font-size: 13px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab:hover { background: var(--surface-2); }
+.tab { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 4px 10px; font-size: 13px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab:hover { border-color: var(--ink-2); }
 .tab[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 500; }
 .tab .cnt { color: var(--ink-2); font-size: 11px; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .page-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -219,9 +219,9 @@ button { cursor: pointer; }
     </div>
   </section>
 
-  <section class="panel" aria-label="ページ">
+  <section class="panel" aria-label="ページ管理">
     <div>
-      <h2>ページ</h2>
+      <h2>ページ管理</h2>
       <div class="tabs" id="tabs"></div>
     </div>
     <div class="pagerow">
