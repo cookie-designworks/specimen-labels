@@ -610,7 +610,7 @@ function renderSel() {
   hitEls.forEach((b, i) => b.setAttribute("aria-pressed", state.sel.has(i) ? "true" : "false"));
   const p = curPage(), n = state.sel.size;
   const used = p ? p.labels.filter(l => !isEmpty(l)).length : 0;
-  $("selInfo").textContent = n ? `${n}枚選択中 ・ 使用 ${used}/${N}` : `使用 ${used}/${N}`;
+  $("selInfo").textContent = n ? `${used}枚／${N}枚 使用中 ・ ${n}枚選択中` : `${used}枚／${N}枚 使用中`;
   $("clearSel").disabled = !n;
   renderTarget();
 }
