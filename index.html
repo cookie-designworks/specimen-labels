@@ -88,7 +88,7 @@ button { cursor: pointer; }
 .leftcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .pagerow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.pagerow .pdfbtn { margin-left: auto; white-space: nowrap; }
+.viewbar .pdfbtn { margin-left: 11px; white-space: nowrap; font-size: 13px; padding: 5px 14px; }
 .tab { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 4px 10px; font-size: 13px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab:hover { border-color: var(--ink-2); }
 .tab[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 500; }
@@ -229,7 +229,6 @@ button { cursor: pointer; }
     <div class="pagerow">
       <button class="btn small" id="newPage" type="button" title="新規ページを追加">＋ページを追加</button>
       <div class="page-actions" id="pageActions"></div>
-      <button class="btn small primary pdfbtn" id="pdfBtn" type="button" title="このページをA4のPDFにする">PDFを出力</button>
     </div>
   </section>
   </div>
@@ -250,6 +249,7 @@ button { cursor: pointer; }
         <option value="1">100%</option>
         <option value="2">200%</option>
       </select>
+      <button class="btn primary pdfbtn" id="pdfBtn" type="button" title="このページをA4のPDFにする">PDFを出力</button>
     </div>
     <div class="desk" id="desk">
       <div class="sheet" id="sheet">
