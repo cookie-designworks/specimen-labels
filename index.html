@@ -195,7 +195,7 @@ button { cursor: pointer; }
 <header class="top">
   <div class="brand">
     <h1>昆虫標本ラベル</h1>
-    <span class="spec" id="spec">32×14mm ・ A4に108枚（6列×18段）</span>
+    <span class="spec" id="spec">15×12mm ・ A4に252枚（12列×21段）</span>
   </div>
   <span class="status" id="status" data-s="idle">準備中</span>
 </header>
@@ -246,11 +246,11 @@ button { cursor: pointer; }
       <div class="sizerow">
         <label for="sizeSel">ラベルサイズ</label>
         <select id="sizeSel">
-          <option value="32x14">32×14mm（標準）</option>
-          <option value="15x12">15×12mm</option>
+          <option value="15x12">15×12mm（標準）</option>
           <option value="15x10">15×10mm</option>
           <option value="12x10">12×10mm</option>
           <option value="12x8">12×8mm</option>
+          <option value="32x14">32×14mm</option>
           <option value="custom">自由入力…</option>
         </select>
       </div>
@@ -325,8 +325,9 @@ const BORDER = 0.5 * PT;           // black frame
 const RULE = 0.208 * PT;           // inner rules
 // Label sizes (mm). 32×14 is the original template; the others follow the
 // commonly recommended 12–15mm wide × 8–12mm high specimen labels.
-const STD_SIZE = { w: 32, h: 14 };
-const SIZE_PRESETS = [[32, 14], [15, 12], [15, 10], [12, 10], [12, 8]];
+const STD_SIZE = { w: 32, h: 14 };      // pages saved before sizes existed
+const DEFAULT_SIZE = { w: 15, h: 12 };  // new pages
+const SIZE_PRESETS = [[15, 12], [15, 10], [12, 10], [12, 8], [32, 14]];
 const SIZE_MIN = { w: 10, h: 6 }, SIZE_MAX = { w: 60, h: 30 };
 const PRINT_W = 200, PRINT_H = 287; // A4 minus a 5mm margin all round
 const layoutCache = new Map();
@@ -429,7 +430,7 @@ function normalizeSize(sz) {
   return { w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 };
 }
 function newPageObj(name, like) {
-  const p = { id: uid(), name, size: normalizeSize(like && like.size), captions: !like || like.captions !== false, updated: Date.now() };
+  const p = { id: uid(), name, size: like ? normalizeSize(like.size) : { ...DEFAULT_SIZE }, captions: !like || like.captions !== false, updated: Date.now() };
   p.labels = Array.from({ length: layoutOf(p).n }, blank); return p;
 }
 function normalizePage(p) {
