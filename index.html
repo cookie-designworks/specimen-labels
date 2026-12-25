@@ -97,8 +97,8 @@ button { cursor: pointer; }
 .page-actions input { border: 1px solid var(--line); background: var(--surface-2); border-radius: 4px; padding: 3px 8px; width: 12em; }
 .confirm { font-size: 12px; color: var(--danger); }
 
-.work { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 12px; align-items: start; }
-@media (max-width: 900px) { .work { grid-template-columns: minmax(0, 1fr); } }
+.work { display: grid; grid-template-columns: minmax(300px, 372px) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 999px) { .work { grid-template-columns: minmax(0, 1fr); } }
 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .panel h2 { font-size: 12px; font-weight: 500; letter-spacing: .08em; color: var(--ink-2); margin: 0 0 6px; }
@@ -140,7 +140,7 @@ button { cursor: pointer; }
 
 .sheetcol { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 48px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
-.toolbar .sel { font-size: 13px; font-variant-numeric: tabular-nums; margin-right: auto; white-space: nowrap; padding-right: 6px; display: flex; flex-direction: column; line-height: 1.25; }
+.toolbar .sel { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; margin-right: auto; white-space: nowrap; padding-right: 6px; display: flex; flex-direction: column; line-height: 1.25; }
 .toolbar .sel .selcount { font-size: 11px; color: var(--select); font-weight: 500; }
 .toolbar .btn { padding: 4px 8px; white-space: nowrap; }
 .viewbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); margin-bottom: -2px; }
